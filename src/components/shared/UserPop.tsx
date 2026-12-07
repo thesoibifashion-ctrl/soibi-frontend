@@ -12,18 +12,19 @@ import { toast } from "sonner";
 import LoginModal from "./modals/LoginModal";
 import Link from "next/link";
 import { logout as logoutSession } from "@/lib/auth-storage";
+import { AuthRestoreNotice } from "@/components/shared/AuthRestoreNotice";
 
 interface isScrolled {
   scrolled: boolean;
 }
 
 const UserPop = ({ scrolled }: isScrolled) => {
-  const { isAuthenticated: authenticated } = useAuth();
+  const { isAuthenticated: authenticated, isInitializing, authRestoreFailed } = useAuth();
   const [openCheckoutModal, setOpenCheckoutModal] = useState(false);
   const [loggingOut, setLoggingOut] = useState(false);
   const queryClient = useQueryClient();
 
-  const { data, isLoading } = useGetAuth(authenticated);
+  const { data, isLoading } = useGetAuth(authenticated && !isInitializing);
 
   //   const handleLogin = async () => {
   //     authenticated
@@ -54,7 +55,9 @@ const UserPop = ({ scrolled }: isScrolled) => {
           sideOffset={12}
           className="w-[280px] rounded-2xl border border-black/10 bg-white p-0 shadow-xl"
         >
-          {authenticated ? (
+          {isInitializing ? (
+            <div className="p-5" aria-live="polite">Checking your session…</div>
+          ) : authenticated ? (
             <div>
               {/* User */}
               <div className="border-b px-5 py-5">
@@ -105,7 +108,8 @@ const UserPop = ({ scrolled }: isScrolled) => {
                 </button>
               </div>
             </div>
-          ) : (
+          ) : authRestoreFailed ? <div className="p-5"><AuthRestoreNotice /></div> : <>
+            <AuthRestoreNotice />
             <div className="p-5">
               <div className="mb-5">
                 <h3 className="text-base font-semibold text-black">
@@ -124,7 +128,7 @@ const UserPop = ({ scrolled }: isScrolled) => {
                 Login
               </button>
             </div>
-          )}
+          </>}
         </PopoverContent>
       </Popover>
 

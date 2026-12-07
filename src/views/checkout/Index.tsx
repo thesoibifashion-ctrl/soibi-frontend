@@ -23,6 +23,7 @@ import {
 import { useGetAuth, useUpdateProfile } from "@/api/features/auth";
 import { uploadToCloudinary } from "@/lib/upload-to-cloudinary";
 import Container from "@/components/shared/Container";
+import { AuthRestoreNotice } from "@/components/shared/AuthRestoreNotice";
 import OrderSummaryCard, {
   OrderSummaryItem,
 } from "@/components/shared/cards/SummaryCard";
@@ -50,7 +51,7 @@ const CheckoutPage = () => {
   const queryClient = useQueryClient();
   const searchParams = useSearchParams();
   const queryReference = searchParams.get("reference") || searchParams.get("trxref");
-  const { isAuthenticated: authenticated, isInitializing } = useAuth();
+  const { isAuthenticated: authenticated, isInitializing, authRestoreFailed } = useAuth();
   const authChecked = !isInitializing;
   const authStateRef = useRef({ authChecked, authenticated });
   authStateRef.current = { authChecked, authenticated };
@@ -425,6 +426,7 @@ console.log(profile, "prof")
       <div className="p-10 flex justify-center items-center w-screen h-screen"><Loader2 color="black" className="animate-spin"/></div>
     );
   }
+  if (authRestoreFailed) return <div className="flex min-h-screen items-center justify-center bg-[#EEEEEE] p-6"><AuthRestoreNotice /></div>;
 
   if (summaryItems.length === 0) {
     return   <ErrorState

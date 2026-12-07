@@ -1,4 +1,4 @@
-import { networkStatus, reportNetworkFailure } from "@/lib/network-status";
+import { isNetworkFailure, networkStatus, reportNetworkFailure } from "@/lib/network-status";
 
 /** Access tokens live only for the lifetime of this JavaScript application. */
 let accessToken: string | null = null;
@@ -6,6 +6,7 @@ let authenticatedUser: Record<string, unknown> | null = null;
 let refreshInFlight: Promise<boolean> | null = null;
 let initialization: Promise<boolean> | null = null;
 let transientRefreshFailure = false;
+let authRestoreFailed = false;
 let logoutGeneration = 0;
 let logoutChannel: BroadcastChannel | null = null;
 
@@ -19,8 +20,10 @@ export const authStorage = {
   getToken: () => accessToken,
   getUser: () => authenticatedUser,
   hasTransientRefreshFailure: () => transientRefreshFailure,
+  hasAuthRestoreFailed: () => authRestoreFailed,
   setToken: (token: string, user?: Record<string, unknown>) => {
     accessToken = token;
+    authRestoreFailed = false;
     if (user) authenticatedUser = user;
     if (typeof window !== "undefined") window.dispatchEvent(new Event("auth-change"));
   },
@@ -33,35 +36,64 @@ export const authStorage = {
 
 export async function refreshSession(): Promise<boolean> {
   if (!refreshInFlight) {
-    refreshInFlight = (async () => {
+    const refresh = async () => {
       const generation = logoutGeneration;
-      try {
-        const response = await fetch(`${API_URL}/api/auth/refresh`, {
-          method: "POST",
-          credentials: "include",
-        });
-        networkStatus.reportResponse();
-        if (generation !== logoutGeneration) return false;
-        if (!response.ok) {
-          transientRefreshFailure = response.status !== 401 && response.status !== 403;
-          if (!transientRefreshFailure) authStorage.removeToken();
-          return false;
-        }
-        const body = await response.json();
-        if (!body.success || !body.data?.accessToken) {
-          transientRefreshFailure = true;
-          return false;
-        }
+      for (let attempt = 0; attempt < 4; attempt += 1) {
         transientRefreshFailure = false;
-        if (generation !== logoutGeneration) return false;
-        authStorage.setToken(body.data.accessToken, body.data.user);
-        return true;
-      } catch (error) {
-        reportNetworkFailure(error);
-        transientRefreshFailure = true;
-        return false;
+        try {
+          const requestRefresh = async () => {
+            const controller = new AbortController();
+            const timeout = setTimeout(() => {
+              controller.abort(new DOMException("Refresh request timed out", "TimeoutError"));
+            }, 10_000);
+
+            try {
+              const response = await fetch(`${API_URL}/api/auth/refresh`, {
+                method: "POST",
+                credentials: "include",
+                signal: controller.signal,
+              });
+              const body = response.ok ? await response.json() : null;
+              return { response, body };
+            } finally {
+              clearTimeout(timeout);
+            }
+          };
+          const response = typeof navigator !== "undefined" && navigator.locks
+            ? await navigator.locks.request("soibi-auth-refresh", requestRefresh)
+            : await requestRefresh();
+          networkStatus.reportResponse();
+          if (generation !== logoutGeneration) return false;
+          if (!response.response.ok) {
+            const status = response.response.status;
+            if (status === 401 || status === 403) {
+              authStorage.removeToken();
+              transientRefreshFailure = false;
+            } else {
+              transientRefreshFailure = status === 429 || status >= 500;
+            }
+          } else if (!response.body?.success || !response.body.data?.accessToken) {
+            // A malformed success response is not one of the retryable transport/server failures.
+            transientRefreshFailure = false;
+          } else {
+            transientRefreshFailure = false;
+            if (generation !== logoutGeneration) return false;
+            authStorage.setToken(response.body.data.accessToken, response.body.data.user);
+            return true;
+          }
+        } catch (error) {
+          reportNetworkFailure(error);
+          // Retry transport failures and request timeouts, but not malformed JSON or local errors.
+          transientRefreshFailure = isNetworkFailure(error) ||
+            (error instanceof Error && (error.name === "AbortError" || error.name === "TimeoutError"));
+        }
+
+        if (!transientRefreshFailure || attempt === 3) return false;
+        await new Promise((resolve) => setTimeout(resolve, 1000 * 2 ** attempt));
       }
-    })().finally(() => {
+      return false;
+    };
+    refreshInFlight = refresh().finally(() => {
       refreshInFlight = null;
     });
   }
@@ -69,9 +101,15 @@ export async function refreshSession(): Promise<boolean> {
 }
 
 export function initializeAuth(): Promise<boolean> {
-  if (!initialization) initialization = refreshSession().finally(() => {
-    if (transientRefreshFailure) initialization = null;
-  });
+  if (!initialization) {
+    authRestoreFailed = false;
+    initialization = refreshSession().then((restored) => {
+      authRestoreFailed = !restored && transientRefreshFailure;
+      return restored;
+    }).finally(() => {
+      initialization = null;
+    });
+  }
   return initialization;
 }
 
@@ -105,6 +143,7 @@ export async function logout(): Promise<void> {
   authStorage.removeToken();
   if (typeof window !== "undefined") window.dispatchEvent(new Event("auth-logout"));
   transientRefreshFailure = false;
+  authRestoreFailed = false;
   initialization = Promise.resolve(false);
   if (typeof window !== "undefined" && "BroadcastChannel" in window) {
     logoutChannel ??= new BroadcastChannel("auth-session");

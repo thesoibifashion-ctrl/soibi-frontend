@@ -102,7 +102,7 @@ interface ReferencedProductProps {
 }
 
 const ReferencedProduct = ({ slug, onClose }: ReferencedProductProps) => {
-  const { isAuthenticated } = useAuth();
+  const { isAuthenticated, isInitializing } = useAuth();
   const { data: product, isLoading, isError } = useProductBySlug(slug);
 
   const [isAdding, setIsAdding] = useState(false);
@@ -110,6 +110,7 @@ const ReferencedProduct = ({ slug, onClose }: ReferencedProductProps) => {
   const queryClient = useQueryClient();
 
   const handleAddToCart = async () => {
+    if (isInitializing) return;
     if (!product) return;
 
     setIsAdding(true);

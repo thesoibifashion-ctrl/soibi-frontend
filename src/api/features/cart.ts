@@ -234,10 +234,11 @@ export const createGuestQuote = (payload: GuestQuotePayload) => {
 export const getFavorites = () => {
   return apiGet<Favorite[]>("/api/favorites");
 };
-export const useFavorites = () => {
+export const useFavorites = (enabled = true) => {
   return useQuery({
     queryKey: ["favorites"],
     queryFn: getFavorites,
+    enabled,
   });
 };
 

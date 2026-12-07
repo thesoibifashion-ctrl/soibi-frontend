@@ -10,6 +10,8 @@ import { authStorage, initializeAuth } from "@/lib/auth-storage";
 export interface AuthContextValue {
   isAuthenticated: boolean;
   isInitializing: boolean;
+  authRestoreFailed: boolean;
+  retryAuth: () => void;
   user: Record<string, unknown> | null;
 }
 
@@ -32,23 +34,42 @@ export function QueryProvider({ children }: QueryProviderProps) {
   const [isAuthenticated, setIsAuthenticated] = useState(false);
   const [user, setUser] = useState<Record<string, unknown> | null>(null);
   const [isInitializing, setIsInitializing] = useState(true);
+  const [authRestoreFailed, setAuthRestoreFailed] = useState(false);
+  const retryAuth = () => {
+    setIsInitializing(true);
+    setAuthRestoreFailed(false);
+    void initializeAuth().then(() => {
+      setIsAuthenticated(Boolean(authStorage.getToken()));
+      setUser(authStorage.getUser());
+      setAuthRestoreFailed(authStorage.hasAuthRestoreFailed());
+      setIsInitializing(false);
+    });
+  };
   useEffect(() => {
     let active = true;
     const handleAuthChange = () => {
       setIsAuthenticated(Boolean(authStorage.getToken()));
       setUser(authStorage.getUser());
-      if (authStorage.getToken()) setIsInitializing(false);
+      if (authStorage.getToken()) {
+        setAuthRestoreFailed(false);
+        setIsInitializing(false);
+      }
     };
     const clearAuthQueries = () => queryClient.clear();
     window.addEventListener("auth-logout", clearAuthQueries);
     window.addEventListener("auth-change", handleAuthChange);
-    const initialize = () => void initializeAuth().then(() => {
-      if (active) {
-        setIsAuthenticated(Boolean(authStorage.getToken()));
-        setUser(authStorage.getUser());
-        if (!authStorage.hasTransientRefreshFailure()) setIsInitializing(false);
-      }
-    });
+    const initialize = () => {
+      setIsInitializing(true);
+      setAuthRestoreFailed(false);
+      void initializeAuth().then(() => {
+        if (active) {
+          setIsAuthenticated(Boolean(authStorage.getToken()));
+          setUser(authStorage.getUser());
+          setAuthRestoreFailed(authStorage.hasAuthRestoreFailed());
+          setIsInitializing(false);
+        }
+      });
+    };
     const handleOnline = () => initialize();
     window.addEventListener("online", handleOnline);
     initialize();
@@ -63,7 +84,7 @@ export function QueryProvider({ children }: QueryProviderProps) {
 
   return (
     <QueryClientProvider client={queryClient}>
-      <AuthContext.Provider value={{ isAuthenticated, isInitializing, user }}>
+      <AuthContext.Provider value={{ isAuthenticated, isInitializing, authRestoreFailed, retryAuth, user }}>
         {children}
       </AuthContext.Provider>
     </QueryClientProvider>

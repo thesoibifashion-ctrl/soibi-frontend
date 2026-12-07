@@ -11,10 +11,11 @@ import Container from "@/components/shared/Container";
 import { CartHistory } from "@/types/cart.types";
 import { useAuth } from "@/providers/query-provider";
 import { apiGet } from "@/api/requests/auth";
+import { AuthRestoreNotice } from "@/components/shared/AuthRestoreNotice";
 
 
 const OrderHistoryPage = () => {
-  const { isAuthenticated, isInitializing } = useAuth();
+  const { isAuthenticated, isInitializing, authRestoreFailed } = useAuth();
   // const { session, isLoading: isSessionLoading } = useSession();
 
   const {
@@ -42,6 +43,7 @@ const OrderHistoryPage = () => {
   }
 
   if (!isAuthenticated) {
+    if (authRestoreFailed) return <main className="min-h-screen bg-[#EEEEEE]"><Container><div className="flex min-h-[70vh] items-center justify-center"><AuthRestoreNotice /></div></Container></main>;
     return (
       <main className="min-h-screen bg-[#EEEEEE]">
         <Container>

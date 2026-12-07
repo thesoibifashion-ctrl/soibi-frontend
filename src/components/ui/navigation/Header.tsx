@@ -24,7 +24,8 @@ const NAV_LINKS = [
 export const Navbar = () => {
   const [scrolled, setScrolled] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
-  const { isAuthenticated: authenticated } = useAuth();
+  const { isAuthenticated: authenticated, isInitializing } = useAuth();
+  const showAuthenticatedUI = authenticated && !isInitializing;
   const pathname = usePathname();
 
   // Product detail pages like /shop/:slug have a white background.
@@ -79,7 +80,7 @@ export const Navbar = () => {
 
   const mobileLinks = [
     ...NAV_LINKS,
-    ...(authenticated ? [["History", "/history"]] : []),
+    ...(showAuthenticatedUI ? [["History", "/history"]] : []),
   ];
   const isMobile = useIsMobile();
 
@@ -129,7 +130,7 @@ export const Navbar = () => {
             <div className="hidden items-center gap-10 md:flex">
               {[
                 ...NAV_LINKS,
-                ...(authenticated ? [["History", "/history"]] : []),
+                ...(showAuthenticatedUI ? [["History", "/history"]] : []),
               ].map(([label, href]) => (
                 <Link
                   key={label}
@@ -152,11 +153,13 @@ export const Navbar = () => {
 
             <CartSidebar active={scrolled || isProductPage} />
             <ProductSearchModal active={scrolled || isProductPage} />
-            {authenticated && (
+            {isInitializing ? (
+              <span aria-label="Checking session" className="h-5 w-5 animate-pulse rounded-full bg-black/10" />
+            ) : showAuthenticatedUI ? (
               <Link href="/favorites" className="hidden md:block">
                 <Heart color={scrolled || isProductPage ? "black" : "white"} />
               </Link>
-            )}
+            ) : null}
 
             {/* Mobile Menu Toggle */}
             <Button
@@ -249,7 +252,7 @@ export const Navbar = () => {
             </Link>
           ))}
 
-          {authenticated && (
+          {showAuthenticatedUI && (
             <Link
               href="/favorites"
               onClick={() => setMobileOpen(false)}

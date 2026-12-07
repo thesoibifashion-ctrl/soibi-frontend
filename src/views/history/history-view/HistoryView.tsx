@@ -14,19 +14,22 @@ import OrderUnavailable from "./OrderUnavailable";
 import Container from "@/components/shared/Container";
 import { CartHistory } from "@/types/cart.types";
 import { apiGet } from "@/api/requests/auth";
+import { useAuth } from "@/providers/query-provider";
+import { AuthRestoreNotice } from "@/components/shared/AuthRestoreNotice";
 
 const HistoryView = () => {
   const params = useParams();
   const orderId = params?.id as string;
+  const { isAuthenticated, isInitializing, authRestoreFailed } = useAuth();
 
   const { data, isLoading, isError } = useQuery({
     queryKey: ["cart-order", orderId],
     queryFn: () => apiGet<CartHistory>(`/api/cart/history/${orderId}`),
-    enabled: !!orderId,
+    enabled: !!orderId && isAuthenticated && !isInitializing,
   });
 
   const order = data;
-  if (isLoading) {
+  if (isInitializing || (isAuthenticated && isLoading)) {
     return (
       <main className="min-h-screen bg-off-white py-10">
         <Container>
@@ -36,6 +39,10 @@ const HistoryView = () => {
         </Container>
       </main>
     );
+  }
+
+  if (!isAuthenticated) {
+    return authRestoreFailed ? <div className="flex min-h-screen items-center justify-center p-6"><AuthRestoreNotice /></div> : <OrderUnavailable />;
   }
 
   if (isError || !order) {

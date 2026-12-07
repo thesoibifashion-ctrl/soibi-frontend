@@ -22,6 +22,7 @@ import {
 import AnimatedSubmitButton from "../SubmitButton";
 import CheckoutButton from "./CheckoutModal";
 import ErrorState from "../Error";
+import { AuthRestoreNotice } from "@/components/shared/AuthRestoreNotice";
 
 import {
   Sheet,
@@ -89,7 +90,7 @@ const CartSidebar = ({ active }: isActive) => {
 
   const [open, setOpen] = useState(false);
 
-  const { isAuthenticated: authenticated, isInitializing: authInitializing } =
+  const { isAuthenticated: authenticated, isInitializing: authInitializing, authRestoreFailed } =
     useAuth();
   const authChecked = !authInitializing;
 
@@ -257,6 +258,8 @@ const CartSidebar = ({ active }: isActive) => {
           <div className="flex-1 overflow-y-auto px-5 py-5">
             {isLoading ? (
               <CartSidebarSkeleton />
+            ) : authRestoreFailed ? (
+              <AuthRestoreNotice />
             ) : displayItems.length === 0 ? (
               <div className="h-screen mt-25">
                 <p className="text-[50px] text-black"></p>
