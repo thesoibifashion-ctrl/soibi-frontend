@@ -1,3 +1,4 @@
+
 "use client";
 
 import { useState } from "react";
@@ -36,8 +37,6 @@ const ProductFiltersSidebar = ({ products, onSelect }: products) => {
     (product) => product.colors?.map((item) => item.hexCode) ?? []
   );
 
-  // const colors = [...new Set(allColors)];
-
   const allMaterials = products.flatMap(
     (product) =>
       product.materials?.map((item) => ({
@@ -68,8 +67,8 @@ const ProductFiltersSidebar = ({ products, onSelect }: products) => {
   const searchParams = useSearchParams();
 
   const availablePrices = products
-    .map((product) => product.basePrice)
-    .filter((price) => typeof price === "number");
+    .map((product) => Number(product.basePrice))
+    .filter((price) => Number.isFinite(price) && price >= 0);
 
   const minAvailable = availablePrices.length
     ? Math.min(...availablePrices)
@@ -97,8 +96,6 @@ const ProductFiltersSidebar = ({ products, onSelect }: products) => {
       params.set(key, value);
     }
 
-    // Collection and Category are mutually exclusive — selecting one
-    // clears the other so they never both appear active at once.
     if (key === "category") {
       params.delete("collection");
     } else if (key === "collection") {
@@ -109,7 +106,6 @@ const ProductFiltersSidebar = ({ products, onSelect }: products) => {
       scroll: false,
     });
 
-    // lets the parent (e.g. the mobile filter sheet) react to a selection
     onSelect?.();
   };
 
@@ -130,14 +126,28 @@ const ProductFiltersSidebar = ({ products, onSelect }: products) => {
   const applyPriceRange = () => {
     const params = new URLSearchParams(searchParams.toString());
 
-    if (minPrice && Number(minPrice) > minAvailable) {
-      params.set("minPrice", minPrice);
+    const min = minPrice.trim();
+    const max = maxPrice.trim();
+
+    if (
+      (min && (!Number.isFinite(Number(min)) || Number(min) < 0)) ||
+      (max && (!Number.isFinite(Number(max)) || Number(max) < 0))
+    ) {
+      return;
+    }
+
+    if (min && max && Number(min) > Number(max)) {
+      return;
+    }
+
+    if (min) {
+      params.set("minPrice", min);
     } else {
       params.delete("minPrice");
     }
 
-    if (maxPrice && Number(maxPrice) < maxAvailable) {
-      params.set("maxPrice", maxPrice);
+    if (max) {
+      params.set("maxPrice", max);
     } else {
       params.delete("maxPrice");
     }
@@ -221,52 +231,7 @@ const ProductFiltersSidebar = ({ products, onSelect }: products) => {
           </section>
         )}
 
-        {/* <Separator /> */}
-
         <Separator />
-
-        {/* Sizes */}
-        {/* <section>
-          <h3 className="mb-3 font-medium">Size</h3>
-          <div className="flex flex-wrap gap-2">
-            {sizes.map((size, idx) => (
-              <button
-                key={idx}
-                onClick={() => updateFilter("size", size)}
-                className={`rounded-md border px-3 py-1 text-sm ${
-                  isActive("size", size)
-                    ? "border-black bg-black text-white"
-                    : ""
-                }`}
-              >
-                {size}
-              </button>
-            ))}
-          </div>
-        </section>
-        <Separator /> */}
-
-        {/* <section>
-          <h3 className="mb-3 font-medium">Materials</h3>
-          <div className="space-y-3">
-            {material.map((material, idx) => (
-              <label
-                key={idx}
-                className="flex cursor-pointer items-center gap-3 text-sm"
-              >
-                <Checkbox
-                  checked={isActive("material", material.slug)}
-                  onCheckedChange={(checked) =>
-                    updateFilter("material", checked ? material.slug : "")
-                  }
-                />
-                {material.name}
-              </label>
-            ))}
-          </div>
-        </section> */}
-
-        {/* <Separator /> */}
 
         <section>
           <h3 className="mb-3 font-medium">Price Range</h3>
@@ -281,8 +246,7 @@ const ProductFiltersSidebar = ({ products, onSelect }: products) => {
               <div className="grid grid-cols-2 gap-3">
                 <input
                   type="number"
-                  min={minAvailable}
-                  max={maxAvailable}
+                  min="0"
                   placeholder="Min"
                   value={minPrice}
                   onChange={(e) => setMinPrice(e.target.value)}
@@ -291,14 +255,21 @@ const ProductFiltersSidebar = ({ products, onSelect }: products) => {
 
                 <input
                   type="number"
-                  min={minAvailable}
-                  max={maxAvailable}
+                  min="0"
                   placeholder="Max"
                   value={maxPrice}
                   onChange={(e) => setMaxPrice(e.target.value)}
                   className="w-full rounded-lg border border-gray-300 px-2 py-2 text-sm"
                 />
               </div>
+
+              {minPrice &&
+                maxPrice &&
+                Number(minPrice) > Number(maxPrice) && (
+                  <p className="mt-2 text-xs text-red-500">
+                    Minimum price cannot exceed maximum price.
+                  </p>
+                )}
 
               <Button
                 onClick={applyPriceRange}

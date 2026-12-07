@@ -421,6 +421,9 @@ const CartSidebar = ({ active }: isActive) => {
                             <p className="font-display text-sm font-bold text-near-black">
                                {formatPrice(item.unitPriceSnapshot|| 0)}
                             </p>
+                              <p className="font-display text-sm font-bold text-near-black">
+                              <strong>Quantity:</strong> {item.quantity}
+                            </p>
                           </div>
                         </div>
 

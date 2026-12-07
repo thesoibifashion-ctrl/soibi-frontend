@@ -51,7 +51,9 @@ const HomePage = () => {
   const carouselImage = carousel?.filter((item) => item.isActive) ?? [];
   const isHomeLoading = customizationsLoading || carouselLoading || isLoading;
 
-  const products = data?.filter((item) => item.category === "Clothes");
+const products = data?.filter(
+  (item) => item.category === "Clothes" && item.isFeatured === true
+) ?? [];
   const hero = customizations?.find(
     (item) => item.slug.toLowerCase() === "hero"
   );

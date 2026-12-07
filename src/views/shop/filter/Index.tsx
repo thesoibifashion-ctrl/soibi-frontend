@@ -1,3 +1,4 @@
+
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
@@ -36,18 +37,19 @@ const DEFAULT_CATEGORY = "Clothes";
 
 const Index = () => {
   const searchParams = useSearchParams();
+
   const [quickViewProduct, setQuickViewProduct] = useState<Product | null>(
     null
   );
   const [selectedStyle, setSelectedStyle] = useState<string>("");
   const [filtersOpen, setFiltersOpen] = useState(false);
 
-  // Build the query string for the filtered fetch. If no category is
-  // selected yet, default to "Clothes" rather than sending an empty filter.
   const params = new URLSearchParams(searchParams.toString());
+
   if (!params.get("category")) {
     params.set("category", DEFAULT_CATEGORY);
   }
+
   const queryString = params.toString();
 
   const {
@@ -55,15 +57,13 @@ const Index = () => {
     isLoading,
     error,
   } = useFilterProducts(`/api/products?${queryString}`);
+
   const { data: allProductsData, isLoading: allProductsLoading } =
     useFilterProducts("/api/products");
 
   const products: Product[] = filteredData ?? [];
   const allProducts: Product[] = allProductsData ?? [];
 
-  // Unique, non-empty list of styles (still stored as `gender` on the
-  // product) present in the currently category-filtered set, so the
-  // style row only ever shows one button per style, never duplicates.
   const availableStyles = useMemo(() => {
     const seen = new Set<string>();
 
@@ -74,23 +74,46 @@ const Index = () => {
     return Array.from(seen);
   }, [products]);
 
-  // Apply the style filter on top of the category-filtered products.
-  const visibleProducts = useMemo(() => {
-    if (!selectedStyle) return products;
+const minPrice = searchParams.get("minPrice");
+const maxPrice = searchParams.get("maxPrice");
 
-    return products.filter((item) => item.gender === selectedStyle);
-  }, [products, selectedStyle]);
+const visibleProducts = useMemo(() => {
+  let result = products;
 
+  // Apply style filter
+  if (selectedStyle) {
+    result = result.filter(
+      (item) => item.gender === selectedStyle
+    );
+  }
+
+  // Apply minimum price
+  if (minPrice !== null && minPrice !== "") {
+    result = result.filter(
+      (item) => Number(item.basePrice) >= Number(minPrice)
+    );
+  }
+
+  // Apply maximum price
+  if (maxPrice !== null && maxPrice !== "") {
+    result = result.filter(
+      (item) => Number(item.basePrice) <= Number(maxPrice)
+    );
+  }
+
+  return result;
+}, [products, selectedStyle, minPrice, maxPrice]);
   if (error) {
     return <ProductErrorState />;
   }
+
   if (allProductsLoading) {
     return <LoadingAnimation />;
   }
 
   return (
     <div className="bg-[#EEEEEE]">
-      <section className="grid grid-cols-1   gap-8 lg:grid-cols-[280px_1fr]">
+      <section className="grid grid-cols-1 gap-8 lg:grid-cols-[280px_1fr]">
         {/* Desktop Sidebar */}
         <div className="hidden lg:block">
           <ProductFiltersSidebar
@@ -112,9 +135,9 @@ const Index = () => {
 
               <SheetContent
                 side="left"
-                className="w-[320px] z-[1001] border-none overflow-y-auto "
+                className="w-[320px] z-[1001] border-none overflow-y-auto"
               >
-                <SheetHeader></SheetHeader>
+                <SheetHeader />
 
                 <div className="mt-6">
                   <ProductFiltersSidebar
@@ -129,7 +152,7 @@ const Index = () => {
           </div>
 
           {!isLoading && availableStyles.length > 0 && (
-            <div className="flex px-4 lg:px-0 flex-wrap gap-2  mt-8 mb-4">
+            <div className="flex px-4 lg:px-0 flex-wrap gap-2 mt-8 mb-4">
               <button
                 type="button"
                 onClick={() => setSelectedStyle("")}
@@ -163,21 +186,50 @@ const Index = () => {
             </div>
           )}
 
-          {isLoading ? (
-            <div className="flex min-h-[300px] lg:h-1/2 justify-center items-center">
-              <Loader2 className="animate-spin" />
-            </div>
-          ) : (
-            <div className="grid grid-cols-2 md:grid-cols-3 p-4 lg:p-0  lg:grid-cols-4 max-w-full md:max-w-[90%]  gap-3 mt-8">
-              {visibleProducts.map((item) => (
-                <ProductCard
-                  key={item.id}
-                  product={item}
-                  onQuickView={setQuickViewProduct}
-                />
-              ))}
-            </div>
-          )}
+      
+{isLoading ? (
+  <div className="flex min-h-[300px] lg:h-1/2 justify-center items-center">
+    <Loader2 className="animate-spin" />
+  </div>
+) : visibleProducts.length > 0 ? (
+  <div className="grid grid-cols-2 md:grid-cols-3 p-4 lg:p-0 lg:grid-cols-4 max-w-full md:max-w-[90%] gap-3 mt-8">
+    {visibleProducts.map((item) => (
+      <ProductCard
+        key={item.id}
+        product={item}
+        onQuickView={setQuickViewProduct}
+      />
+    ))}
+  </div>
+) : (
+  <div className="flex min-h-[400px] flex-col items-center justify-center px-6 text-center">
+    <p className="mb-3 text-xs font-semibold uppercase tracking-[0.25em] text-[#9b654b]">
+      Nothing here for now
+    </p>
+
+    <h2 className="font-serif text-2xl md:text-3xl text-[#29251f]">
+      No products found
+    </h2>
+
+    <p className="mt-3 max-w-sm text-sm leading-6 text-gray-500">
+      We couldn't find any pieces matching your selected filters.
+      Try adjusting your filters to discover more from our collection.
+    </p>
+
+    <button
+      type="button"
+      onClick={() => {
+        setSelectedStyle("");
+        window.location.href = "/shop";
+      }}
+      className="mt-6 border border-[#29251f] px-7 py-3 text-xs font-semibold uppercase tracking-[0.15em] text-[#29251f] transition hover:bg-[#29251f] hover:text-white"
+    >
+      Explore all pieces
+    </button>
+  </div>
+)}
+
+
           <QuickViewModal
             product={quickViewProduct}
             open={!!quickViewProduct}
@@ -185,8 +237,8 @@ const Index = () => {
           />
         </div>
       </section>
+
       <InstagramCarousel images={images} />
-      {/* <CurrencyPicker/> */}
     </div>
   );
 };

@@ -31,7 +31,15 @@ const FeaturedCollection = ({ collection }: Collections) => {
           </div>
         </div>
       </Container>
-      <Note />
+      {/* <Note />
+       */}
+        <Container className="w-full">
+          <div className="flex w-full items-center md:gap-4 mt-20" aria-hidden="true">
+            <span className="h-px flex-1 bg-gradient-to-r from-transparent to-[black] md:to-[black]" />
+            <span className="hidden lg:flex h-2.5 w-2.5 rotate-45 border border-[black]" />
+            <span className="h-px flex-1 bg-gradient-to-l from-transparent to-[black] md:to-[black]" />
+          </div>
+        </Container>
       {collection.length > 1 && (
   <Container className="md:mt-15 w-full">
     <div className="grid grid-cols-1 md:grid-cols-2 gap-8 md:gap-28 justify-between w-full items-center mt-10">
