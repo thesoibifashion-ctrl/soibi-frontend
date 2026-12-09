@@ -22,7 +22,6 @@ import Container from "@/components/shared/Container";
 import Link from "next/link";
 import ErrorState from "@/components/shared/Error";
 import Loading from "./Loading";
-import { AuthRestoreNotice } from "@/components/shared/AuthRestoreNotice";
 
 type DisplayItem = {
   id: string; // real cart item id (authenticated) or localId (guest)
@@ -47,7 +46,7 @@ type DisplayItem = {
 const CartPage = () => {
   const queryClient = useQueryClient();
 
-  const { isAuthenticated: authenticated, isInitializing: authInitializing, authRestoreFailed } = useAuth();
+  const { isAuthenticated: authenticated, isInitializing: authInitializing } = useAuth();
   const authChecked = !authInitializing;
 
   const [guestItems, setGuestItems] = useState<GuestCartItem[]>([]);
@@ -177,8 +176,6 @@ const CartPage = () => {
   if (!authChecked) {
     return <Loading />;
   }
-  if (authRestoreFailed) return <Container className="min-h-screen pt-28"><AuthRestoreNotice /></Container>;
-
   if (authenticated && cartLoading) {
     return <Loading />;
   }

@@ -10,8 +10,6 @@ import { authStorage, initializeAuth } from "@/lib/auth-storage";
 export interface AuthContextValue {
   isAuthenticated: boolean;
   isInitializing: boolean;
-  authRestoreFailed: boolean;
-  retryAuth: () => void;
   user: Record<string, unknown> | null;
 }
 
@@ -34,24 +32,12 @@ export function QueryProvider({ children }: QueryProviderProps) {
   const [isAuthenticated, setIsAuthenticated] = useState(false);
   const [user, setUser] = useState<Record<string, unknown> | null>(null);
   const [isInitializing, setIsInitializing] = useState(true);
-  const [authRestoreFailed, setAuthRestoreFailed] = useState(false);
-  const retryAuth = () => {
-    setIsInitializing(true);
-    setAuthRestoreFailed(false);
-    void initializeAuth().then(() => {
-      setIsAuthenticated(Boolean(authStorage.getToken()));
-      setUser(authStorage.getUser());
-      setAuthRestoreFailed(authStorage.hasAuthRestoreFailed());
-      setIsInitializing(false);
-    });
-  };
   useEffect(() => {
     let active = true;
     const handleAuthChange = () => {
       setIsAuthenticated(Boolean(authStorage.getToken()));
       setUser(authStorage.getUser());
       if (authStorage.getToken()) {
-        setAuthRestoreFailed(false);
         setIsInitializing(false);
       }
     };
@@ -60,12 +46,10 @@ export function QueryProvider({ children }: QueryProviderProps) {
     window.addEventListener("auth-change", handleAuthChange);
     const initialize = () => {
       setIsInitializing(true);
-      setAuthRestoreFailed(false);
       void initializeAuth().then(() => {
         if (active) {
           setIsAuthenticated(Boolean(authStorage.getToken()));
           setUser(authStorage.getUser());
-          setAuthRestoreFailed(authStorage.hasAuthRestoreFailed());
           setIsInitializing(false);
         }
       });
@@ -84,7 +68,7 @@ export function QueryProvider({ children }: QueryProviderProps) {
 
   return (
     <QueryClientProvider client={queryClient}>
-      <AuthContext.Provider value={{ isAuthenticated, isInitializing, authRestoreFailed, retryAuth, user }}>
+      <AuthContext.Provider value={{ isAuthenticated, isInitializing, user }}>
         {children}
       </AuthContext.Provider>
     </QueryClientProvider>

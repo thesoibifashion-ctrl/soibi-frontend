@@ -37,10 +37,9 @@ import { useAuth } from "@/providers/query-provider";
 import LoginModal from "@/components/shared/modals/LoginModal";
 import { countries } from "@/country";
 import { cn } from "@/lib/utils";
-import { AuthRestoreNotice } from "@/components/shared/AuthRestoreNotice";
 
 const ProfilePage = () => {
-  const { isAuthenticated: authenticated, isInitializing, authRestoreFailed } = useAuth();
+  const { isAuthenticated: authenticated, isInitializing } = useAuth();
   const { data: profile, isLoading } = useGetAuth(authenticated && !isInitializing);
   const updateProfileMutation = useUpdateProfile();
   const [openCheckoutModal, setOpenCheckoutModal] = useState(false);
@@ -134,7 +133,6 @@ const ProfilePage = () => {
   }
 
   if (!authenticated) {
-    if (authRestoreFailed) return <div className="flex min-h-screen items-center justify-center bg-[#F7F5F2] p-6"><AuthRestoreNotice /></div>;
     return (
       <>
         <div className="min-h-screen bg-[#F7F5F2]">

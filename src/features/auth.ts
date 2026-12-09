@@ -1,4 +1,5 @@
 import { apiClient } from "@/lib/api-client";
+import { authStorage } from "@/lib/auth-storage";
 
 type LoginPayload = {
   email: string;
@@ -24,8 +25,11 @@ export type LoginResponse = {
   };
 };
 
-export const login = (payload: LoginPayload) =>
-  apiClient<LoginResponse>("/api/auth/login", {
+export const login = async (payload: LoginPayload) => {
+  const response = await apiClient<LoginResponse>("/api/auth/login", {
     method: "POST",
     body: JSON.stringify(payload),
   });
+  if (response.data?.accessToken) authStorage.setToken(response.data.accessToken, response.data.user);
+  return response;
+};

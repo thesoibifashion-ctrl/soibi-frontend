@@ -1,166 +1,199 @@
-import { isNetworkFailure, networkStatus, reportNetworkFailure } from "@/lib/network-status";
+const ACCESS_TOKEN_KEY = "soibi.access-token";
+const AUTH_USER_KEY = "soibi.auth-user";
 
-/** Access tokens live only for the lifetime of this JavaScript application. */
 let accessToken: string | null = null;
 let authenticatedUser: Record<string, unknown> | null = null;
-let refreshInFlight: Promise<boolean> | null = null;
-let initialization: Promise<boolean> | null = null;
-let transientRefreshFailure = false;
-let authRestoreFailed = false;
-let logoutGeneration = 0;
+let initialized = false;
+let expiryTimer: number | null = null;
 let logoutChannel: BroadcastChannel | null = null;
 
 const API_URL = process.env.NEXT_PUBLIC_API_BASE_URL;
 
-export const isAuthSessionEndpoint = (path: string) =>
-  ["/api/auth/login", "/api/auth/request-code", "/api/auth/verify-code", "/api/auth/refresh", "/api/auth/logout"]
-    .some((endpoint) => path.split("?")[0] === endpoint);
+function browserStorage(): Storage | null {
+  if (typeof window === "undefined") return null;
+  try {
+    return window.localStorage;
+  } catch {
+    return null;
+  }
+}
 
-export const authStorage = {
-  getToken: () => accessToken,
-  getUser: () => authenticatedUser,
-  hasTransientRefreshFailure: () => transientRefreshFailure,
-  hasAuthRestoreFailed: () => authRestoreFailed,
-  setToken: (token: string, user?: Record<string, unknown>) => {
-    accessToken = token;
-    authRestoreFailed = false;
-    if (user) authenticatedUser = user;
-    if (typeof window !== "undefined") window.dispatchEvent(new Event("auth-change"));
-  },
-  removeToken: () => {
+function tokenExpiry(token: string): number | null {
+  const parts = token.split(".");
+  if (parts.length !== 3 || !parts[1]) return null;
+
+  try {
+    const payload = JSON.parse(window.atob(parts[1].replace(/-/g, "+").replace(/_/g, "/"))) as { exp?: unknown };
+    return typeof payload.exp === "number" && Number.isFinite(payload.exp) ? payload.exp * 1000 : null;
+  } catch {
+    return null;
+  }
+}
+
+function isUsableToken(token: string): boolean {
+  const expiresAt = tokenExpiry(token);
+  return expiresAt !== null && expiresAt > Date.now();
+}
+
+function emitAuthChange(): void {
+  if (typeof window !== "undefined") window.dispatchEvent(new Event("auth-change"));
+}
+
+function clearExpiryTimer(): void {
+  if (expiryTimer !== null && typeof window !== "undefined") window.clearTimeout(expiryTimer);
+  expiryTimer = null;
+}
+
+function removeStoredSession(): void {
+  const storage = browserStorage();
+  try {
+    storage?.removeItem(ACCESS_TOKEN_KEY);
+    storage?.removeItem(AUTH_USER_KEY);
+  } catch {
+    // Storage may be disabled; the in-memory session is still cleared.
+  }
+}
+
+function expireSession(): void {
+  accessToken = null;
+  authenticatedUser = null;
+  initialized = true;
+  clearExpiryTimer();
+  removeStoredSession();
+  emitAuthChange();
+}
+
+function scheduleExpiration(token: string): void {
+  clearExpiryTimer();
+  if (typeof window === "undefined") return;
+  const expiresAt = tokenExpiry(token);
+  if (expiresAt === null) {
+    expireSession();
+    return;
+  }
+  expiryTimer = window.setTimeout(() => {
+    if (accessToken === token && !isUsableToken(token)) expireSession();
+  }, Math.max(0, expiresAt - Date.now()));
+}
+
+function loadStoredSession(): void {
+  if (initialized || typeof window === "undefined") return;
+  initialized = true;
+  accessToken = null;
+  authenticatedUser = null;
+
+  const storage = browserStorage();
+  if (!storage) return;
+
+  try {
+    const storedToken = storage.getItem(ACCESS_TOKEN_KEY);
+    if (!storedToken) {
+      return;
+    }
+    if (!isUsableToken(storedToken)) {
+      removeStoredSession();
+      return;
+    }
+
+    const userText = storage.getItem(AUTH_USER_KEY);
+    let user: Record<string, unknown> | null = null;
+    if (userText) {
+      const parsed: unknown = JSON.parse(userText);
+      if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) {
+        removeStoredSession();
+        return;
+      }
+      user = parsed as Record<string, unknown>;
+    }
+
+    accessToken = storedToken;
+    authenticatedUser = user;
+    scheduleExpiration(storedToken);
+  } catch {
+    removeStoredSession();
     accessToken = null;
     authenticatedUser = null;
-    if (typeof window !== "undefined") window.dispatchEvent(new Event("auth-change"));
+  }
+}
+
+export const isAuthSessionEndpoint = (path: string): boolean =>
+  ["/api/auth/login", "/api/auth/request-code", "/api/auth/verify-code", "/api/auth/logout", "/api/auth/google", "/api/auth/google/callback"]
+    .includes(path.split("?")[0] ?? path);
+
+export const authStorage = {
+  getToken: (): string | null => {
+    loadStoredSession();
+    if (accessToken && !isUsableToken(accessToken)) expireSession();
+    return accessToken;
+  },
+  getUser: (): Record<string, unknown> | null => {
+    loadStoredSession();
+    if (accessToken && !isUsableToken(accessToken)) expireSession();
+    return authenticatedUser;
+  },
+  setToken: (token: string, user?: Record<string, unknown>): boolean => {
+    if (typeof window === "undefined" || typeof token !== "string" || !isUsableToken(token)) {
+      expireSession();
+      return false;
+    }
+
+    loadStoredSession();
+    accessToken = token;
+    authenticatedUser = user ?? null;
+    initialized = true;
+    const storage = browserStorage();
+    try {
+      storage?.setItem(ACCESS_TOKEN_KEY, token);
+      if (user) storage?.setItem(AUTH_USER_KEY, JSON.stringify(user));
+      else storage?.removeItem(AUTH_USER_KEY);
+    } catch {
+      // Keep this tab authenticated even if persistent storage is unavailable.
+    }
+    scheduleExpiration(token);
+    emitAuthChange();
+    return true;
+  },
+  removeToken: (): void => expireSession(),
+  clearIfTokenMatches: (token: string | null): void => {
+    if (token && authStorage.getToken() === token) expireSession();
   },
 };
 
-export async function refreshSession(): Promise<boolean> {
-  if (!refreshInFlight) {
-    const refresh = async () => {
-      const generation = logoutGeneration;
-      for (let attempt = 0; attempt < 4; attempt += 1) {
-        transientRefreshFailure = false;
-        try {
-          const requestRefresh = async () => {
-            const controller = new AbortController();
-            const timeout = setTimeout(() => {
-              controller.abort(new DOMException("Refresh request timed out", "TimeoutError"));
-            }, 10_000);
-
-            try {
-              const response = await fetch(`${API_URL}/api/auth/refresh`, {
-                method: "POST",
-                credentials: "include",
-                signal: controller.signal,
-              });
-              const body = response.ok ? await response.json() : null;
-              return { response, body };
-            } finally {
-              clearTimeout(timeout);
-            }
-          };
-          const response = typeof navigator !== "undefined" && navigator.locks
-            ? await navigator.locks.request("soibi-auth-refresh", requestRefresh)
-            : await requestRefresh();
-          networkStatus.reportResponse();
-          if (generation !== logoutGeneration) return false;
-          if (!response.response.ok) {
-            const status = response.response.status;
-            if (status === 401 || status === 403) {
-              authStorage.removeToken();
-              transientRefreshFailure = false;
-            } else {
-              transientRefreshFailure = status === 429 || status >= 500;
-            }
-          } else if (!response.body?.success || !response.body.data?.accessToken) {
-            // A malformed success response is not one of the retryable transport/server failures.
-            transientRefreshFailure = false;
-          } else {
-            transientRefreshFailure = false;
-            if (generation !== logoutGeneration) return false;
-            authStorage.setToken(response.body.data.accessToken, response.body.data.user);
-            return true;
-          }
-        } catch (error) {
-          reportNetworkFailure(error);
-          // Retry transport failures and request timeouts, but not malformed JSON or local errors.
-          transientRefreshFailure = isNetworkFailure(error) ||
-            (error instanceof Error && (error.name === "AbortError" || error.name === "TimeoutError"));
-        }
-
-        if (!transientRefreshFailure || attempt === 3) return false;
-        await new Promise((resolve) => setTimeout(resolve, 1000 * 2 ** attempt));
-      }
-      return false;
-    };
-    refreshInFlight = refresh().finally(() => {
-      refreshInFlight = null;
-    });
-  }
-  return refreshInFlight;
-}
-
-export function initializeAuth(): Promise<boolean> {
-  if (!initialization) {
-    authRestoreFailed = false;
-    initialization = refreshSession().then((restored) => {
-      authRestoreFailed = !restored && transientRefreshFailure;
-      return restored;
-    }).finally(() => {
-      initialization = null;
-    });
-  }
-  return initialization;
+export async function initializeAuth(): Promise<boolean> {
+  loadStoredSession();
+  return Boolean(authStorage.getToken());
 }
 
 export async function logout(): Promise<void> {
-  logoutGeneration += 1;
-  const attempt = async () => {
-    try {
-      const response = await fetch(`${API_URL}/api/auth/logout`, {
-        method: "POST",
-        credentials: "include",
-      });
-      networkStatus.reportResponse();
-      if (!response.ok) throw new Error(`Logout failed (${response.status})`);
-    } catch (error) {
-      reportNetworkFailure(error);
-      throw error;
-    }
-  };
-
-  try {
-    await attempt();
-  } catch {
-    await new Promise((resolve) => setTimeout(resolve, 1000));
-    try {
-      await attempt();
-    } catch {
-      throw new Error("We couldn't sign you out. Please check your connection and try again.");
-    }
-  }
-
+  // Logout is local and immediate; the API endpoint has no server-side session to revoke.
   authStorage.removeToken();
   if (typeof window !== "undefined") window.dispatchEvent(new Event("auth-logout"));
-  transientRefreshFailure = false;
-  authRestoreFailed = false;
-  initialization = Promise.resolve(false);
   if (typeof window !== "undefined" && "BroadcastChannel" in window) {
     logoutChannel ??= new BroadcastChannel("auth-session");
     logoutChannel.postMessage({ type: "logout" });
-  } else if (typeof window !== "undefined") {
-    localStorage.setItem("auth-logout", String(Date.now()));
-    localStorage.removeItem("auth-logout");
+  }
+
+  if (API_URL) {
+    void fetch(`${API_URL}/api/auth/logout`, { method: "POST" }).catch(() => undefined);
   }
 }
 
 if (typeof window !== "undefined" && "BroadcastChannel" in window) {
   logoutChannel = new BroadcastChannel("auth-session");
   logoutChannel.addEventListener("message", (event) => {
-    if (event.data?.type === "logout") { authStorage.removeToken(); window.dispatchEvent(new Event("auth-logout")); }
+    if (event.data?.type === "logout") {
+      expireSession();
+      window.dispatchEvent(new Event("auth-logout"));
+    }
   });
 }
 
-if (typeof window !== "undefined") window.addEventListener("storage", (event) => {
-  if (event.key === "auth-logout") { authStorage.removeToken(); window.dispatchEvent(new Event("auth-logout")); }
-});
+if (typeof window !== "undefined") {
+  window.addEventListener("storage", (event) => {
+    if (event.key === ACCESS_TOKEN_KEY || event.key === AUTH_USER_KEY || event.key === null) {
+      initialized = false;
+      loadStoredSession();
+      emitAuthChange();
+    }
+  });
+}

@@ -23,15 +23,16 @@ const Memory = () => {
   return (
 <div className="">
     <Container className="">
-          <div className="flex lg:hidden items-center md:gap-4 mt-20" aria-hidden="true">
+          {/* <div className="flex lg:hidden items-center md:gap-4 mt-20" aria-hidden="true">
             <span className="h-px flex-1 bg-gradient-to-r from-transparent to-[black] md:to-[black]" />
             <span className="hidden lg:flex h-2.5 w-2.5 rotate-45 border border-[black]" />
             <span className="h-px flex-1 bg-gradient-to-l from-transparent to-[black] md:to-[black]" />
-          </div>
+          </div> */}
+      <hr className="w-full border-t-black border-[.5px] mt-20"/>
+
         </Container>
-    <Container className="lg:grid grid-cols-2  flex lg:mt-0 flex-col-reverse  items-center pb-10 md:pb-20 lg:pb-50 pt-8 md:pt-29.75 gap-15">
-      
-      <div className=" ">
+    <Container className="lg:grid grid-cols-2   flex lg:mt-0 flex-col-reverse  items-center pb-10 md:pb-20 lg:pb-50 pt-8 md:pt-29.75 gap-15">
+      <div className="  ">
         <p className="font-medium pt-12 lg:pt-0 text-[11px] md:text-xl text-[#404944]">
           Est. Port Harcourt 2022
         </p>

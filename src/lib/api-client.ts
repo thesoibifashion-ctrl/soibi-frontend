@@ -1,6 +1,6 @@
 const API_URL = process.env.NEXT_PUBLIC_API_BASE_URL;
 import { trackedFetch } from "@/lib/network-status";
-import { authStorage, isAuthSessionEndpoint, refreshSession } from "@/lib/auth-storage";
+import { authStorage, isAuthSessionEndpoint } from "@/lib/auth-storage";
 
 type RequestOptions = RequestInit & {
   accessToken?: string;
@@ -12,21 +12,18 @@ export async function apiClient<T>(
 ): Promise<T> {
   const { accessToken, headers, ...requestOptions } = options;
 
-  const send = (token: string | null) => trackedFetch(`${API_URL}${endpoint}`, {
+  const token = accessToken ?? authStorage.getToken();
+  const response = await trackedFetch(`${API_URL}${endpoint}`, {
     ...requestOptions,
-    credentials: "include",
     headers: {
-      "Content-Type": "application/json",
-      ...(accessToken || token
-        ? { Authorization: `Bearer ${accessToken || token}` }
-        : {}),
       ...headers,
+      "Content-Type": "application/json",
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
     },
   });
 
-  let response = await send(authStorage.getToken());
-  if (response.status === 401 && !isAuthSessionEndpoint(endpoint)) {
-    if (await refreshSession()) response = await send(authStorage.getToken());
+  if ((response.status === 401 || response.status === 403) && !isAuthSessionEndpoint(endpoint)) {
+    authStorage.clearIfTokenMatches(token);
   }
 
   const data = await response.json();

@@ -17,7 +17,7 @@ const FavoriteButton = ({ productId, className = "" }: FavoriteButtonProps) => {
   const [isLoading, setIsLoading] = useState(false);
 
   const queryClient = useQueryClient();
-  const { isAuthenticated, isInitializing, authRestoreFailed } = useAuth();
+  const { isAuthenticated, isInitializing } = useAuth();
 
   useEffect(() => {
     const checkFavorite = async () => {
@@ -38,7 +38,7 @@ const FavoriteButton = ({ productId, className = "" }: FavoriteButtonProps) => {
   }, [productId, isAuthenticated, isInitializing]);
 
   const handleFavorite = async () => {
-    if (isInitializing || authRestoreFailed) return;
+    if (isInitializing) return;
     if (!isAuthenticated) {
       toast.error("Please log in to add favorites");
       return;
@@ -78,9 +78,9 @@ const FavoriteButton = ({ productId, className = "" }: FavoriteButtonProps) => {
     <button
       type="button"
       onClick={handleFavorite}
-      disabled={isLoading || isInitializing || authRestoreFailed}
+      disabled={isLoading || isInitializing}
       className={`flex h-8 w-8 items-center justify-center rounded-full transition-opacity hover:bg-gray-100 disabled:opacity-50 ${className}`}
-      aria-label={isInitializing ? "Checking session" : authRestoreFailed ? "Session restore failed" : isFavorite ? "Remove from favorites" : "Add to favorites"}
+      aria-label={isInitializing ? "Checking session" : isFavorite ? "Remove from favorites" : "Add to favorites"}
     >
       {isLoading || isInitializing ? (
         <Loader2 className="animate-spin text-black" />
