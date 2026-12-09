@@ -1,3 +1,4 @@
+
 import Image from "next/image";
 import Container from "@/components/shared/Container";
 import { CustomizationCategory } from "@/types/Index";
@@ -12,18 +13,23 @@ const Hero = ({ customization }: HeroProps) => {
   const latestCollection = customization?.find(
     (item) => item.slug === "Gallery"
   );
-  console.log(latestCollection, "gallery");
-  const latestCollectionOption = latestCollection?.options?.filter(
+
+  const activeOptions = latestCollection?.options?.filter(
     (item) => item.status === "active"
   );
 
-  if (!latestCollectionOption || latestCollectionOption.length === 0) return;
+  const blogOption = activeOptions?.find(
+    (item) => item.name.toLowerCase() === "blog"
+  );
 
-  console.log(customization, "custoomizations");
+  const galleryOption = activeOptions?.find(
+    (item) => item.name.toLowerCase() === "gallery"
+  );
+
+  if (!blogOption || !galleryOption) return null;
 
   return (
     <div className="mt-30">
-      
       <Container>
         <p className="text-[#000000] text-[30px] md:text-[55px]">
           SOIBI In The World
@@ -36,7 +42,7 @@ const Hero = ({ customization }: HeroProps) => {
             {/* Left image */}
             <div className="relative min-h-120 lg:min-h-0 h-full group">
               <Image
-                src={latestCollectionOption?.[0]?.imageUrl || ""}
+                src={galleryOption.imageUrl || ""}
                 alt=""
                 fill
                 className="object-cover object-top"
@@ -68,7 +74,7 @@ const Hero = ({ customization }: HeroProps) => {
               {/* Right image */}
               <div className="relative min-h-120 lg:min-h-0 mt-[10px] md:mt-0 flex-1 group">
                 <Image
-                  src={latestCollectionOption?.[1]?.imageUrl || ""}
+                  src={blogOption.imageUrl || ""}
                   alt=""
                   fill
                   className="object-cover object-top"
